@@ -1,0 +1,376 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080808">
+<title>ONE COURT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080808;color:white;font-family:Arial,sans-serif}
+header{padding:18px;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:23px;font-weight:900;letter-spacing:2px}
+.logo span{color:#aaa}
+main{max-width:1100px;margin:auto;padding:14px}
+button,select,input{font:inherit}
+button{background:#242424;color:white;border:1px solid #444;border-radius:8px;padding:11px 13px;cursor:pointer}
+button.active{background:white;color:black}
+button:disabled{opacity:.4}
+.panel{background:#141414;border:1px solid #303030;border-radius:12px;padding:14px;margin-bottom:13px}
+h3{font-size:13px;color:#aaa;margin:0 0 12px}
+#stage{position:relative;background:#000;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:9px;touch-action:none}
+video{width:100%;height:100%;object-fit:contain;display:block}
+#draw{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row button{flex:1;min-width:65px}
+input,select{background:#222;color:white;border:1px solid #444;padding:10px;border-radius:7px;max-width:100%}
+input[type=range]{width:100%;padding:0;accent-color:white}
+input[type=number]{width:85px}
+.small{font-size:12px;color:#999}
+.time{font-variant-numeric:tabular-nums;text-align:center;margin:10px}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.tools button{padding:12px 3px}
+#annotations,#clips{display:flex;flex-direction:column;gap:7px}
+.item{background:#222;padding:10px;border-radius:7px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.item button{padding:6px 10px}
+label{font-size:12px;color:#aaa}
+input[type=file]{display:none}
+#status{font-size:12px;color:#aaa;margin-top:10px}
+footer{text-align:center;color:#666;padding:20px;font-size:11px}
+@media(min-width:700px){main{padding:24px}.layout{display:grid;grid-template-columns:1.6fr 1fr;gap:14px}.layout>div{min-width:0}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">ONE <span>%</span> COURT</div>
+<div class="small">BASKETBALL VIDEO ANALYSIS</div>
+</header>
+
+<main>
+<div class="layout">
+<div>
+<section class="panel">
+<h3>VIDEO ANALYSIS</h3>
+<div id="stage">
+<video id="video" playsinline preload="metadata"></video>
+<canvas id="draw"></canvas>
+</div>
+<div class="time"><span id="current">00:00.0</span> / <span id="total">00:00.0</span></div>
+<input id="seek" type="range" min="0" max="1000" value="0">
+<div class="row" style="margin-top:12px">
+<button id="play">▶ 再生</button>
+<button id="back">− 1秒</button>
+<button id="forward">＋ 1秒</button>
+<select id="speed">
+<option value="0.25">0.25倍</option>
+<option value="0.5">0.5倍</option>
+<option value="0.75">0.75倍</option>
+<option value="1" selected>1倍</option>
+</select>
+</div>
+</section>
+
+<section class="panel">
+<h3>DRAWING TOOLS</h3>
+<div class="tools">
+<button class="active" data-tool="arrow">↗ 矢印</button>
+<button data-tool="line">／ 線</button>
+<button data-tool="circle">○ 円</button>
+<button data-tool="free">✎ フリー</button>
+</div>
+<p class="small">動画上を指でなぞって描画。描画は指定した時間だけ表示される。</p>
+<div class="row">
+<label>表示時間（秒）</label>
+<input id="duration" type="number" min="0.2" max="60" step="0.5" value="2">
+<button id="undo">↶ 取り消し</button>
+</div>
+<div style="margin-top:12px">
+<h3>ANNOTATIONS</h3>
+<div id="annotations"><div class="small">まだ描画はありません</div></div>
+</div>
+</section>
+</div>
+
+<div>
+<section class="panel">
+<h3>VIDEO IMPORT</h3>
+<label for="file" style="display:block;text-align:center;padding:18px;border:1px dashed #777;border-radius:9px;cursor:pointer">
+＋ 動画を読み込む<br><span class="small">iPhone・iPadの写真アプリから選択</span>
+</label>
+<input id="file" type="file" accept="video/*">
+<div id="filename" class="small" style="margin-top:10px">動画未選択</div>
+</section>
+
+<section class="panel">
+<h3>VIDEO EDITING / SPLIT</h3>
+<div class="row">
+<button id="split">✂ 現在位置で分割点を追加</button>
+</div>
+<div class="row" style="margin-top:12px">
+<label>開始位置</label><input id="inpoint" type="number" min="0" step="0.1" value="0">
+<label>終了位置</label><input id="outpoint" type="number" min="0" step="0.1" value="0">
+</div>
+<div class="row" style="margin-top:10px">
+<button id="setIn">開始位置を現在に</button>
+<button id="setOut">終了位置を現在に</button>
+</div>
+<div id="clips" style="margin-top:12px">
+<div class="small">分割点はここに表示される</div>
+</div>
+</section>
+
+<section class="panel">
+<h3>SAVE PROJECT</h3>
+<div class="row">
+<button id="save">プロジェクト保存</button>
+<button id="load">プロジェクト読込</button>
+</div>
+<input id="projectFile" type="file" accept=".json,application/json">
+<p class="small">描画・時間・分割点をJSON形式で保存する。元動画は別途保管してな。</p>
+</section>
+
+<section class="panel">
+<h3>EXPORT VIDEO</h3>
+<button id="export" style="width:100%">完成動画を書き出す</button>
+<p class="small">対応ブラウザでは、描画を重ねた動画を録画する。音声やカット編集の反映は今後の実装対象。</p>
+<div id="status"></div>
+</section>
+</div>
+</div>
+<footer>ONE COURT © 2026 | SMALL IMPROVEMENT, BIG RESULT</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const video=$('video'), canvas=$('draw'), ctx=canvas.getContext('2d');
+let annotations=[], splits=[], tool='arrow', drawing=false, draft=null;
+let fileURL=null, projectName='one-court-project';
+
+function fmt(t){
+ if(!Number.isFinite(t))return '00:00.0';
+ return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')+'.'+Math.floor(t%1*10);
+}
+function resize(){
+ const r=canvas.getBoundingClientRect();
+ const d=window.devicePixelRatio||1;
+ canvas.width=Math.round(r.width*d);
+ canvas.height=Math.round(r.height*d);
+ ctx.setTransform(d,0,0,d,0,0);
+ render();
+}
+window.addEventListener('resize',resize);
+
+$('file').onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(fileURL)URL.revokeObjectURL(fileURL);
+ fileURL=URL.createObjectURL(f);
+ video.src=fileURL;
+ $('filename').textContent=f.name;
+ projectName=f.name.replace(/\.[^.]+$/,'');
+ annotations=[];splits=[];
+ renderLists();
+ video.load();
+};
+video.onloadedmetadata=()=>{
+ $('total').textContent=fmt(video.duration);
+ $('outpoint').value=video.duration.toFixed(1);
+ resize();
+};
+video.ontimeupdate=()=>{
+ $('current').textContent=fmt(video.currentTime);
+ $('seek').value=video.duration?video.currentTime/video.duration*1000:0;
+ render();
+};
+$('play').onclick=()=>{
+ if(video.paused){video.play();$('play').textContent='Ⅱ 一時停止'}
+ else{video.pause();$('play').textContent='▶ 再生'}
+};
+video.onpause=()=>$('play').textContent='▶ 再生';
+video.onplay=()=>$('play').textContent='Ⅱ 一時停止';
+$('back').onclick=()=>video.currentTime=Math.max(0,video.currentTime-1);
+$('forward').onclick=()=>video.currentTime=Math.min(video.duration,video.currentTime+1);
+$('speed').onchange=e=>video.playbackRate=Number(e.target.value);
+$('seek').oninput=e=>{
+ if(video.duration)video.currentTime=Number(e.target.value)/1000*video.duration;
+};
+
+document.querySelectorAll('[data-tool]').forEach(b=>{
+ b.onclick=()=>{
+  tool=b.dataset.tool;
+  document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b));
+ };
+});
+
+function point(e){
+ const r=canvas.getBoundingClientRect();
+ return {x:e.clientX-r.left,y:e.clientY-r.top};
+}
+canvas.onpointerdown=e=>{
+ if(!video.src)return;
+ drawing=true;
+ canvas.setPointerCapture(e.pointerId);
+ const p=point(e);
+ draft={type:tool,start:p,end:p,points:[p],time:video.currentTime,
+ duration:Math.max(.2,Math.min(60,Number($('duration').value)||2))};
+ render();
+};
+canvas.onpointermove=e=>{
+ if(!drawing||!draft)return;
+ const p=point(e);draft.end=p;
+ if(tool==='free')draft.points.push(p);
+ render();
+};
+canvas.onpointerup=()=>{
+ if(!drawing||!draft)return;
+ drawing=false;
+ annotations.push(draft);
+ draft=null;
+ renderLists();render();
+};
+canvas.onpointercancel=()=>{
+ drawing=false;draft=null;render();
+};
+
+function drawShape(a){
+ const now=video.currentTime;
+ if(now<a.time||now>a.time+a.duration)return;
+ const r=canvas.getBoundingClientRect();
+ const sx=r.width/1280,sy=r.height/720;
+ const px=p=>({x:p.x*sx,y:p.y*sy});
+ const p=px(a.start),q=px(a.end);
+ ctx.save();
+ ctx.strokeStyle='#ffdf45';ctx.fillStyle='#ffdf45';
+ ctx.lineWidth=3;ctx.lineCap='round';ctx.lineJoin='round';
+ if(a.type==='circle'){
+  ctx.beginPath();
+  ctx.ellipse((p.x+q.x)/2,(p.y+q.y)/2,Math.abs(q.x-p.x)/2,Math.abs(q.y-p.y)/2,0,0,Math.PI*2);
+  ctx.stroke();
+ }else if(a.type==='line'){
+  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+ }else if(a.type==='arrow'){
+  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  const angle=Math.atan2(q.y-p.y,q.x-p.x),len=17;
+  ctx.beginPath();
+  ctx.moveTo(q.x,q.y);
+  ctx.lineTo(q.x-len*Math.cos(angle-.5),q.y-len*Math.sin(angle-.5));
+  ctx.moveTo(q.x,q.y);
+  ctx.lineTo(q.x-len*Math.cos(angle+.5),q.y-len*Math.sin(angle+.5));
+  ctx.stroke();
+ }else if(a.type==='free'){
+  ctx.beginPath();
+  a.points.forEach((v,i)=>{
+   const z=px(v);i?ctx.lineTo(z.x,z.y):ctx.moveTo(z.x,z.y);
+  });
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+function render(){
+ const r=canvas.getBoundingClientRect();
+ ctx.clearRect(0,0,r.width,r.height);
+ annotations.forEach(drawShape);
+ if(draft)drawShape({...draft,time:-1,duration:Infinity});
+}
+$('undo').onclick=()=>{annotations.pop();renderLists();render()};
+function renderLists(){
+ $('annotations').innerHTML='';
+ if(!annotations.length)$('annotations').innerHTML='<div class="small">まだ描画はありません</div>';
+ annotations.forEach((a,i)=>{
+  const d=document.createElement('div');d.className='item';
+  const name={arrow:'矢印',line:'線',circle:'円',free:'フリー'}[a.type];
+  const t=document.createElement('span');
+  t.textContent=`${i+1}. ${name} / ${fmt(a.time)}〜${fmt(a.time+a.duration)}`;
+  const b=document.createElement('button');b.textContent='削除';
+  b.onclick=()=>{annotations.splice(i,1);renderLists();render()};
+  d.append(t,b);$('annotations').append(d);
+ });
+ $('clips').innerHTML='';
+ const points=[...splits].sort((a,b)=>a-b);
+ if(!points.length)$('clips').innerHTML='<div class="small">分割点はありません</div>';
+ points.forEach((t,i)=>{
+  const d=document.createElement('div');d.className='item';
+  const s=document.createElement('span');s.textContent=`分割点 ${i+1}：${fmt(t)}`;
+  const b=document.createElement('button');b.textContent='削除';
+  b.onclick=()=>{splits.splice(splits.indexOf(t),1);renderLists()};
+  d.append(s,b);$('clips').append(d);
+ });
+}
+$('split').onclick=()=>{
+ if(!video.src)return alert('先に動画を読み込んでな');
+ if(video.currentTime<=0||video.currentTime>=video.duration)return;
+ splits.push(video.currentTime);renderLists();
+};
+$('setIn').onclick=()=> $('inpoint').value=video.currentTime.toFixed(1);
+$('setOut').onclick=()=> $('outpoint').value=video.currentTime.toFixed(1);
+
+function projectData(){
+ return {
+  app:'ONE COURT',version:2,name:projectName,
+  duration:video.duration||0,
+  annotations,splits,
+  inpoint:Number($('inpoint').value),
+  outpoint:Number($('outpoint').value),
+  videoFile:$('filename').textContent
+ };
+}
+function download(blob,name){
+ const u=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=u;a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(u),3000);
+}
+$('save').onclick=()=>{
+ const blob=new Blob([JSON.stringify(projectData(),null,2)],{type:'application/json'});
+ download(blob,projectName+'.json');
+ $('status').textContent='プロジェクトを保存しました';
+};
+$('load').onclick=()=>$('projectFile').click();
+$('projectFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());
+  annotations=Array.isArray(data.annotations)?data.annotations:[];
+  splits=Array.isArray(data.splits)?data.splits:[];
+  projectName=data.name||'one-court-project';
+  if(data.inpoint!==undefined)$('inpoint').value=data.inpoint;
+  if(data.outpoint!==undefined)$('outpoint').value=data.outpoint;
+  renderLists();render();
+  $('status').textContent='編集データを読み込みました。元動画も別途読み込んでな。';
+ }catch(err){alert('読み込みに失敗しました')}
+ e.target.value='';
+};
+
+$('export').onclick=async()=>{
+ if(!video.src)return alert('動画を読み込んでな');
+ if(!canvas.captureStream||!window.MediaRecorder)
+  return alert('このブラウザでは動画書き出しに対応していません。プロジェクト保存を利用してください。');
+ const stream=canvas.captureStream(30);
+ const types=['video/mp4;codecs=h264','video/webm;codecs=vp9','video/webm'];
+ const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+ if(!mime)return alert('このブラウザで対応する動画形式がありません');
+ const recorder=new MediaRecorder(stream,{mimeType:mime});
+ const chunks=[];
+ recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+ recorder.onstop=()=>{
+  const ext=mime.includes('mp4')?'mp4':'webm';
+  download(new Blob(chunks,{type:mime}),projectName+'-analysis.'+ext);
+  stream.getTracks().forEach(t=>t.stop());
+  $('status').textContent='書き出しが終了しました';
+ };
+ $('status').textContent='録画中です。動画の最後まで再生します。';
+ video.pause();
+ video.currentTime=0;
+ await new Promise(resolve=>{
+  if(video.readyState>=2)resolve();
+  else video.oncanplay=resolve;
+ });
+ recorder.start();
+ await video.play();
+ video.onended=()=>{if(recorder.state!=='inactive')recorder.stop()};
+};
+
+resize();
+renderLists();
+</script>
+</body>
+</html>
